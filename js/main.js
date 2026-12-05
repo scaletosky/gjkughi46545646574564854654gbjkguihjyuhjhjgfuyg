@@ -317,6 +317,9 @@ function initMobileMenu() {
     panel.classList.contains('is-open') ? close() : open();
   });
 
+  const closeBtn = panel.querySelector('.mobile-panel-close');
+  if (closeBtn) closeBtn.addEventListener('click', close);
+
   panel.querySelectorAll('a').forEach(link => {
     // Deliberately not closed synchronously on click: closing immediately
     // removes .is-open (and its pointer-events) from the panel mid-click,
@@ -740,8 +743,11 @@ function initHeroServicesTransition() {
   // screen. Otherwise the pinned Hero is taller than the screen, so its
   // lower part (trustline, "Scroll to explore") can never scroll into view
   // and the Services card slides over the hero's CTA/capabilities row while
-  // they are still on screen. In that case we keep the plain stacked
-  // layout (no .hst-active). Evaluated on load and on every resize.
+  // they are still on screen. On phone-width screens we still run the
+  // effect (toned-down values live in the max-width:640px CSS block), we
+  // just use a shorter/safer "needed" measurement below so it reliably
+  // qualifies instead of silently disabling every time. Evaluated on load
+  // and on every resize.
   const mobileMQ = window.matchMedia('(max-width: 640px)');
   let active = false;
   let inView = false;
@@ -755,7 +761,6 @@ function initHeroServicesTransition() {
     return node === root ? y : null;
   }
   function layeredAllowed() {
-    if (mobileMQ.matches) return false;
     // What has to stay reachable while the Hero is pinned is the CTA row.
     // (The decorative trustline / "Scroll to explore" under it may sit
     // beneath the rising cover on short windows - that's fine.) Requiring
@@ -915,7 +920,18 @@ function initHeroServicesTransition() {
     }
   }
 
-  window.addEventListener('resize', evaluate, { passive: true });
+  // Debounced resize handler. Mobile browsers fire several `resize`
+  // events in quick succession as the address bar/toolbar hides and
+  // shows while the user scrolls — calling evaluate() synchronously on
+  // every one of those was flipping .hst-active off and back on mid-
+  // scroll, which is what made the effect feel like it only "sometimes"
+  // played on phones. A short debounce lets the viewport settle first.
+  let resizeTimer = null;
+  function evaluateDebounced() {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(evaluate, 150);
+  }
+  window.addEventListener('resize', evaluateDebounced, { passive: true });
   window.addEventListener('load', evaluate); // fonts/images can change the Hero's height
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(evaluate);
   // If the perf sampler later decides this is a genuinely slow device,
